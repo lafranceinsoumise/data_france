@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 
 import fiona
+from fiona.transform import transform_geom
 import pandas as pd
 from doit.tools import create_folder
 from shapely.geometry import shape, MultiPolygon
@@ -24,6 +25,7 @@ from contextlib import ExitStack
 
 __all__ = [
     "task_decompresser_admin_express",
+    "task_decompresser_admin_express_collectivites_outremer",
     "task_extraire_geometries_communes",
     "task_extraire_geometries_cantons",
     "task_simplifier_geometries",
@@ -41,6 +43,12 @@ GEOMETRIES_COMMUNES = {
 }
 
 EXTRAIRE_GEOMETRIES = [*GEOMETRIES_COMMUNES, "CANTON"]
+
+# livraisons séparées d'ADMIN-EXPRESS-COG pour les collectivités d'outre-mer
+SOURCES_COLLECTIVITES_OUTREMER = [
+    SOURCES.ign["admin-express"][s]
+    for s in ["version-cog-spm", "version-cog-blm", "version-cog-maf"]
+]
 
 
 EXTS = [".shp", ".cpg", ".dbf", ".prj", ".shx"]
@@ -76,6 +84,21 @@ def task_decompresser_admin_express():
     }
 
 
+def task_decompresser_admin_express_collectivites_outremer():
+    for source in SOURCES_COLLECTIVITES_OUTREMER:
+        archive = SOURCE_DIR / source.filename
+        dest = (PREPARE_DIR / source.path).with_suffix(".gpkg")
+        yield {
+            "name": source.path.name,
+            "file_dep": [archive],
+            "targets": [dest],
+            "actions": [
+                (create_folder, (dest.parent,)),
+                (decompresser_geopackage, (archive, dest)),
+            ],
+        }
+
+
 def task_extraire_geometries_communes():
     """Extrait l'ensemble des polygones correspondant aux communes
 
@@ -88,16 +111,20 @@ def task_extraire_geometries_communes():
 
     shp_config = {shp_dir / f"{g}.shp": c for g, c in GEOMETRIES_COMMUNES.items()}
     sources = [shp_dir / f"{g}{e}" for g, e in product(GEOMETRIES_COMMUNES, EXTS)]
+    geopackages_outremer = [
+        (PREPARE_DIR / s.path).with_suffix(".gpkg")
+        for s in SOURCES_COLLECTIVITES_OUTREMER
+    ]
     metropole = out_dir / "communes_metropole.ndjson"
     outremer = out_dir / "communes_outremer.ndjson"
 
     return {
-        "file_dep": sources,
+        "file_dep": [*sources, *geopackages_outremer],
         "targets": [metropole, outremer],
         "actions": [
             (
                 extraire_geometries_communes,
-                [shp_config, metropole, outremer],
+                [shp_config, geopackages_outremer, metropole, outremer],
             ),
         ],
     }
@@ -223,8 +250,52 @@ def decompresser_admin_express(archive, dest_dir):
                 shutil.move(Path(d) / f, dest_dir / f.name)
 
 
-def extraire_geometries_communes(shp_config, dest_metropole, dest_outremer):
+def decompresser_geopackage(archive, dest):
+    with SevenZipFile(archive) as archive:
+        (gpkg,) = [f for f in archive.getnames() if f.endswith(".gpkg")]
+        with TemporaryDirectory() as d:
+            archive.extract(d, targets=[gpkg])
+            shutil.move(Path(d) / gpkg, dest)
+
+
+def communes_collectivite_outremer(geopackage):
+    """Renvoie les communes d'une livraison ADMIN-EXPRESS de collectivité d'outre-mer
+
+    Saint-Barthélemy et Saint-Martin n'ont qu'une commune, au même territoire que
+    la collectivité : leur livraison ne comporte pas de couche commune.
+    """
+    if "commune" in fiona.listlayers(geopackage):
+        with fiona.open(geopackage, layer="commune") as communes:
+            for commune in communes:
+                yield commune["properties"]["code_insee"], commune, communes.crs
+    else:
+        with fiona.open(
+            geopackage, layer="chef_lieu_de_collectivite_territoriale"
+        ) as chefs_lieux:
+            (chef_lieu,) = chefs_lieux
+        with fiona.open(geopackage, layer="collectivite_territoriale") as collectivites:
+            (collectivite,) = collectivites
+            yield chef_lieu["properties"][
+                "code_insee_de_la_commune_siege"
+            ], collectivite, collectivites.crs
+
+
+def extraire_geometries_communes(
+    shp_config, geopackages_outremer, dest_metropole, dest_outremer
+):
     with open(dest_metropole, mode="w") as fm, open(dest_outremer, mode="w") as fo:
+        for geopackage in geopackages_outremer:
+            for code, commune, crs in communes_collectivite_outremer(geopackage):
+                feature = {
+                    "type": "Feature",
+                    "geometry": transform_geom(
+                        crs, "EPSG:4326", commune["geometry"]
+                    ).__geo_interface__,
+                    "properties": {"type": "COM", "code": code},
+                }
+                json.dump(feature, fo, separators=(",", ":"))
+                fo.write("\n")
+
         for shp_path, conf in shp_config.items():
             with fiona.open(shp_path) as shp:
                 for com in shp:

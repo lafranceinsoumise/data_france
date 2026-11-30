@@ -22,6 +22,7 @@ COG_DIR = INSEE_DIR / "cog"
 EPCI_XLS = INSEE_DIR / "intercommunalite" / "epci.xlsx"
 EVENEMENTS_COG = COG_DIR / f"v_mvt_commune_{ANNEE_COG}.csv"
 COMMUNES_COG = COG_DIR / f"v_commune_{ANNEE_COG}.csv"
+COMMUNES_COMER_COG = COG_DIR / f"v_commune_comer_{ANNEE_COG}.csv"
 CANTONS_COG = COG_DIR / f"v_canton_{ANNEE_COG}.csv"
 DEPARTEMENTS_COG = COG_DIR / f"v_departement_{ANNEE_COG}.csv"
 REGIONS_COG = COG_DIR / f"v_region_{ANNEE_COG}.csv"
@@ -37,6 +38,11 @@ COMMUNES_POPULATION = INSEE_DIR / "population" / "Communes.csv"
 COMMUNES_AD_POPULATION = (
     INSEE_DIR / "population" / "Communes_associees_ou_deleguees.csv"
 )
+COMMUNES_COMER_POPULATION = INSEE_DIR / "population" / "Collectivites_d_outre_mer.csv"
+
+# collectivités d'outre-mer dont les communes sont intégrées comme des communes
+# sans département
+COLLECTIVITES_OUTREMER = ["975", "977", "978"]
 
 
 def task_traiter_epci():
@@ -54,9 +60,11 @@ def task_traiter_communes():
         "file_dep": [
             EVENEMENTS_COG,
             COMMUNES_COG,
+            COMMUNES_COMER_COG,
             EPCI_XLS,
             COMMUNES_POPULATION,
             COMMUNES_AD_POPULATION,
+            COMMUNES_COMER_POPULATION,
         ],
         "targets": [COMMUNES_CSV, CORR_SOUS_COMMUNES],
         "actions": [
@@ -65,9 +73,11 @@ def task_traiter_communes():
                 (),
                 {
                     "communes_cog_path": COMMUNES_COG,
+                    "communes_comer_cog_path": COMMUNES_COMER_COG,
                     "epci_path": EPCI_XLS,
                     "communes_pop_path": COMMUNES_POPULATION,
                     "communes_ad_pop_path": COMMUNES_AD_POPULATION,
+                    "communes_comer_pop_path": COMMUNES_COMER_POPULATION,
                     "evenements_path": EVENEMENTS_COG,
                     "dest": COMMUNES_CSV,
                     "corr_sous_communes": CORR_SOUS_COMMUNES,
@@ -109,9 +119,11 @@ def traiter_epci(epci_xls, dest):
 
 def traiter_communes(
     communes_cog_path,
+    communes_comer_cog_path,
     epci_path,
     communes_pop_path,
     communes_ad_pop_path,
+    communes_comer_pop_path,
     evenements_path,
     dest,
     corr_sous_communes,
@@ -161,6 +173,22 @@ def traiter_communes(
         communes_pop, communes_ad_pop, evenements_path
     )
 
+    communes_comer_pop = pd.read_csv(
+        communes_comer_pop_path,
+        sep=";",
+        usecols=["CODCOL", "CODCOM", "PMUN", "PCAP"],
+        dtype={"CODCOL": str, "CODCOM": str},
+    ).rename(columns={"PMUN": "population_municipale", "PCAP": "population_cap"})
+    communes_comer_pop.index = (
+        communes_comer_pop["CODCOL"].str.slice(0, 2) + communes_comer_pop["CODCOM"]
+    )
+    communes_pop = pd.concat(
+        [
+            communes_pop,
+            communes_comer_pop[["population_municipale", "population_cap"]],
+        ]
+    )
+
     communes = pd.read_csv(
         communes_cog_path,
         dtype={"COM": str, "DEP": str, "COMPARENT": str},
@@ -188,6 +216,25 @@ def traiter_communes(
             communes["code"].str.slice(0, 2).where(communes["type"] == "COM"),
         )
     )
+
+    communes_comer = pd.read_csv(
+        communes_comer_cog_path,
+        dtype={"COM_COMER": str, "COMER": str},
+        usecols=["COM_COMER", "TNCC", "NCCENR", "NATURE_ZONAGE", "COMER"],
+    )
+    communes_comer = communes_comer.loc[
+        communes_comer["COMER"].isin(COLLECTIVITES_OUTREMER)
+        & (communes_comer["NATURE_ZONAGE"] == "COM")
+    ].rename(
+        columns={
+            "COM_COMER": "code",
+            "NATURE_ZONAGE": "type",
+            "NCCENR": "nom",
+            "TNCC": "type_nom",
+        }
+    )[["type", "code", "type_nom", "nom"]]
+
+    communes = pd.concat([communes, communes_comer], ignore_index=True)
 
     for c in ["type", "code", "nom", "commune_parent"]:
         communes[c] = communes[c].str.strip()
