@@ -33,7 +33,7 @@ __all__ = [
 
 NOMS_COM = {
     "975": NomType("Saint-Pierre-et-Miquelon", TypeNom.CONSONNE),
-    "977": NomType("Saint-Barthélémy", TypeNom.CONSONNE),
+    "977": NomType("Saint-Barthélemy", TypeNom.CONSONNE),
     "978": NomType("Saint-Martin", TypeNom.CONSONNE),
     "986": NomType("Wallis-et-Futuna", TypeNom.CONSONNE),
     "987": NomType("Polynésie Française", TypeNom.ARTICLE_LA),
@@ -697,7 +697,7 @@ class CirconscriptionLegislative(models.Model):
         elif code_dep == "99":
             return f"{ordinal} des Français de l'Étranger"
         elif code_dep == "977":
-            return f"{ordinal} de Saint-Barthélémy et Saint-Martin"
+            return f"{ordinal} de Saint-Barthélemy et Saint-Martin"
         else:
             return f"{ordinal} {NOMS_COM[code_dep].nom_avec_charniere}"
 

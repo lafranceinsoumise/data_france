@@ -344,12 +344,25 @@ def agreger_geometries_et_populations(using):
             )
 
 
+def _table_collectivites_outremer():
+    """Table SQL (code, nom) des collectivités d'outre-mer, dont les communes n'ont pas de département"""
+    from data_france.models import NOMS_COM
+
+    valeurs = ", ".join(["(%s, %s)"] * len(NOMS_COM))
+    params = [v for code, nom in NOMS_COM.items() for v in (code, nom.nom)]
+    return f"(VALUES {valeurs}) AS com(code, nom)", params
+
+
 @console_message("Mise à jour de l'index de recherche")
 def creer_index_recherche(using):
+    collectivites_outremer, params_collectivites_outremer = (
+        _table_collectivites_outremer()
+    )
+
     with get_connection(using).cursor() as cursor:
         # L'index des communes
         cursor.execute(
-            """
+            f"""
             WITH cps AS (
                 SELECT data_france_tsvector_agg(code :: tsvector) AS codes_postaux, commune_id
                 FROM data_france_codepostal AS dfcp
@@ -368,8 +381,8 @@ def creer_index_recherche(using):
             deps AS (
                 SELECT
                     dfc.id AS commune_id,
-                    COALESCE(dep_propre.nom, dep_parent.nom, '') AS nom,
-                    COALESCE(dep_propre.code, dep_parent.code, LEFT(dfc.code, 3)) AS code
+                    COALESCE(dep_propre.nom, dep_parent.nom, com.nom) AS nom,
+                    COALESCE(dep_propre.code, dep_parent.code, com.code) AS code
                 FROM data_france_commune dfc
                 LEFT JOIN data_france_departement dep_propre
                 ON dfc.departement_id = dep_propre.id
@@ -377,6 +390,8 @@ def creer_index_recherche(using):
                 ON dfc.commune_parent_id = dfp.id
                 LEFT JOIN data_france_departement dep_parent
                 ON dfp.departement_id = dep_parent.id
+                LEFT JOIN {collectivites_outremer}
+                ON com.code = LEFT(dfc.code, 3)
             )
 
             UPDATE data_france_commune AS dfc
@@ -389,7 +404,8 @@ def creer_index_recherche(using):
             FROM cps, deps
             WHERE dfc.id = cps.commune_id
             AND dfc.id = deps.commune_id;
-        """
+        """,
+            params_collectivites_outremer,
         )
 
         # L'index des circonscriptions consulaires
@@ -404,7 +420,7 @@ def creer_index_recherche(using):
 
         # l'index des élus municipaux
         cursor.execute(
-            """
+            f"""
             WITH cps AS (
                 SELECT data_france_tsvector_agg(code :: tsvector) AS codes_postaux, commune_id
                 FROM data_france_codepostal AS dfcp
@@ -421,9 +437,15 @@ def creer_index_recherche(using):
                 WHERE dfcc.commune_id IS NULL
             ),
             deps AS (
-                SELECT dfc.id AS commune_id, dfd.nom AS nom, dfd.code AS code FROM data_france_commune dfc
+                SELECT
+                    dfc.id AS commune_id,
+                    COALESCE(dfd.nom, com.nom) AS nom,
+                    COALESCE(dfd.code, com.code) AS code
+                FROM data_france_commune dfc
                 LEFT JOIN data_france_departement dfd
                 ON dfc.departement_id = dfd.id
+                LEFT JOIN {collectivites_outremer}
+                ON dfc.departement_id IS NULL AND com.code = LEFT(dfc.code, 3)
             )
 
             UPDATE data_france_elumunicipal em
@@ -435,7 +457,8 @@ def creer_index_recherche(using):
                 || setweight(to_tsvector(deps.code), 'C')
                 || setweight(to_tsvector('data_france_search', deps.nom), 'D')
             FROM data_france_commune c, cps, deps
-            WHERE c.id = em.commune_id AND c.id = cps.commune_id AND c.id = deps.commune_id;"""
+            WHERE c.id = em.commune_id AND c.id = cps.commune_id AND c.id = deps.commune_id;""",
+            params_collectivites_outremer,
         )
 
         # l'index des élus départementaux
