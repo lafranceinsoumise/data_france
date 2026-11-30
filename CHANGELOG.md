@@ -1,13 +1,22 @@
 data_france
 ===========
 
-À publier
----------
+Version 1.2.0
+-------------
 
-- corrige l'index de recherche des communes, dont la moitié n'était plus trouvable
-- ajout des sénateurs (modèle `Senateur`), à partir de l'open data du Sénat
 - ajout des communes de Saint-Pierre-et-Miquelon, Saint-Barthélemy et Saint-Martin, sans département, avec leurs géométries (livraisons ADMIN-EXPRESS-COG de l'IGN propres à chaque collectivité), populations et codes postaux ; pour revenir avant la migration `0039`, supprimer d'abord les élus municipaux de ces communes (codes 975xx, 977xx et 978xx), puis les communes elles-mêmes, ainsi que toute référence à ces communes dans l'application qui utilise data_france
 - corrige l'orthographe de Saint-Barthélemy
+
+Version 1.1.0
+-------------
+
+- ajout des sénateurs (modèle `Senateur`), à partir de l'open data du Sénat
+
+Version 1.0.2
+-------------
+
+- corrige l'index de recherche des communes, dont la moitié n'était plus trouvable
+- mise à jour des données du COG 2026
 
 Version 1.0.1
 -------------
