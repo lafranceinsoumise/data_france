@@ -368,8 +368,8 @@ def creer_index_recherche(using):
             deps AS (
                 SELECT
                     dfc.id AS commune_id,
-                    COALESCE(dep_propre.nom, dep_parent.nom) AS nom,
-                    COALESCE(dep_propre.code, dep_parent.code) AS code
+                    COALESCE(dep_propre.nom, dep_parent.nom, '') AS nom,
+                    COALESCE(dep_propre.code, dep_parent.code, LEFT(dfc.code, 3)) AS code
                 FROM data_france_commune dfc
                 LEFT JOIN data_france_departement dep_propre
                 ON dfc.departement_id = dep_propre.id

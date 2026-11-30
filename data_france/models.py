@@ -208,6 +208,8 @@ class Commune(TypeNomMixin, models.Model):
         """
         if self.commune_parent_id:
             return self.commune_parent.departement.code
+        if self.departement_id is None:
+            return self.code[:3]
         return self.departement.code
 
     @property
@@ -215,6 +217,8 @@ class Commune(TypeNomMixin, models.Model):
         """Renvoie le nom du département contenant cette commune."""
         if self.commune_parent_id:
             return self.commune_parent.departement.nom
+        if self.departement_id is None:
+            return NOMS_COM[self.code[:3]].nom
         return self.departement.nom
 
     epci = models.ForeignKey(
@@ -337,6 +341,9 @@ class Commune(TypeNomMixin, models.Model):
             models.CheckConstraint(
                 check=(
                     models.Q(type="COM", departement_id__isnull=False)
+                    | models.Q(
+                        type="COM", departement_id__isnull=True, code__regex=r"^97[578]"
+                    )
                     | (models.Q(departement__isnull=True) & ~models.Q(type="COM"))
                 ),
                 name="commune_departement_constraint",

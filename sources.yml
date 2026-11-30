@@ -6,6 +6,7 @@ insee:
     extraire:
       - v_canton_2026.csv
       - v_commune_2026.csv
+      - v_commune_comer_2026.csv
       - v_ctcd_2026.csv
       - v_departement_2026.csv
       - v_mvt_commune_2026.csv
@@ -25,6 +26,7 @@ insee:
     extraire:
       - Communes.csv
       - Communes_associees_ou_deleguees.csv
+      - Collectivites_d_outre_mer.csv
 
   elire:
     bureaux_vote:
@@ -46,6 +48,21 @@ ign:
       url: https://data.geopf.fr/telechargement/download/ADMIN-EXPRESS-COG/ADMIN-EXPRESS-COG_3-2__SHP_WGS84G_FRA_2024-02-22/ADMIN-EXPRESS-COG_3-2__SHP_WGS84G_FRA_2024-02-22.7z
       date: 22/02/2024
       hash:  7ec91626a7c4acda765caa41fe3093bece4d1a03b8e0e6f2d0cdbd3a995ee055
+      extraire: []
+    version-cog-spm:
+      url: https://data.geopf.fr/telechargement/download/ADMIN-EXPRESS-COG/ADMIN-EXPRESS-COG_4-0__GPKG_RGSPM06U21_SPM_2026-01-01/ADMIN-EXPRESS-COG_4-0__GPKG_RGSPM06U21_SPM_2026-01-01.7z
+      date: 01/01/2026
+      hash: 75bad941a664eab3ae8a35ed535c055221ff3c7abf23bc5e48ac29188410a435
+      extraire: []
+    version-cog-blm:
+      url: https://data.geopf.fr/telechargement/download/ADMIN-EXPRESS-COG/ADMIN-EXPRESS-COG_4-0__GPKG_RGAF09UTM20_BLM_2026-01-01/ADMIN-EXPRESS-COG_4-0__GPKG_RGAF09UTM20_BLM_2026-01-01.7z
+      date: 01/01/2026
+      hash: bddc87d6e3b604d3d1efbb310a640515ba7c0c6b38571d26eeaa10345c545169
+      extraire: []
+    version-cog-maf:
+      url: https://data.geopf.fr/telechargement/download/ADMIN-EXPRESS-COG/ADMIN-EXPRESS-COG_4-0__GPKG_RGAF09UTM20_MAF_2026-01-01/ADMIN-EXPRESS-COG_4-0__GPKG_RGAF09UTM20_MAF_2026-01-01.7z
+      date: 01/01/2026
+      hash: 08fa723dbfe2061d14bc20ef28055374dc1fc02398e68543a1023bebeef5be96
       extraire: []
 
 
