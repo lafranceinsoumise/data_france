@@ -117,14 +117,21 @@ def task_extraire_geometries_communes():
     ]
     metropole = out_dir / "communes_metropole.ndjson"
     outremer = out_dir / "communes_outremer.ndjson"
+    collectivites_outremer = out_dir / "communes_collectivites_outremer.ndjson"
 
     return {
         "file_dep": [*sources, *geopackages_outremer],
-        "targets": [metropole, outremer],
+        "targets": [metropole, outremer, collectivites_outremer],
         "actions": [
             (
                 extraire_geometries_communes,
-                [shp_config, geopackages_outremer, metropole, outremer],
+                [
+                    shp_config,
+                    geopackages_outremer,
+                    metropole,
+                    outremer,
+                    collectivites_outremer,
+                ],
             ),
         ],
     }
@@ -195,6 +202,24 @@ def task_simplifier_geometries():
         ],
     }
 
+    # topologie à part, pour ne pas étendre l'emprise de quantification des DROM
+    yield {
+        "name": "collectivites_outremer",
+        "file_dep": [ae_dir / "communes_collectivites_outremer.ndjson"],
+        "targets": [ae_dir / "topologie_collectivites_outremer.csv"],
+        "actions": [
+            (
+                simplifier_geometries,
+                (
+                    ae_dir / "communes_collectivites_outremer.ndjson",
+                    None,
+                    ae_dir / "topologie_collectivites_outremer.csv",
+                    OUTREMER_QUANTIZATION,
+                ),
+            )
+        ],
+    }
+
 
 def task_trier_et_normaliser_geometries():
     ae_dir = PREPARE_DIR / "ign" / "admin-express"
@@ -202,10 +227,11 @@ def task_trier_et_normaliser_geometries():
         ae_dir / "topologie_metropole.csv",
         ae_dir / "topologie_outremer.csv",
     ]
+    sources_communes = [*sources, ae_dir / "topologie_collectivites_outremer.csv"]
 
     yield {
         "name": "communes",
-        "file_dep": sources,
+        "file_dep": sources_communes,
         "targets": [COMMUNES_GEOMETRY],
         "actions": [
             (
@@ -214,7 +240,7 @@ def task_trier_et_normaliser_geometries():
                 {
                     "obj": "communes",
                     "cle": cle_tri,
-                    "inpaths": sources,
+                    "inpaths": sources_communes,
                     "outpath": COMMUNES_GEOMETRY,
                 },
             )
@@ -281,9 +307,13 @@ def communes_collectivite_outremer(geopackage):
 
 
 def extraire_geometries_communes(
-    shp_config, geopackages_outremer, dest_metropole, dest_outremer
+    shp_config,
+    geopackages_outremer,
+    dest_metropole,
+    dest_outremer,
+    dest_collectivites_outremer,
 ):
-    with open(dest_metropole, mode="w") as fm, open(dest_outremer, mode="w") as fo:
+    with open(dest_collectivites_outremer, mode="w") as fc:
         for geopackage in geopackages_outremer:
             for code, commune, crs in communes_collectivite_outremer(geopackage):
                 feature = {
@@ -293,9 +323,10 @@ def extraire_geometries_communes(
                     ).__geo_interface__,
                     "properties": {"type": "COM", "code": code},
                 }
-                json.dump(feature, fo, separators=(",", ":"))
-                fo.write("\n")
+                json.dump(feature, fc, separators=(",", ":"))
+                fc.write("\n")
 
+    with open(dest_metropole, mode="w") as fm, open(dest_outremer, mode="w") as fo:
         for shp_path, conf in shp_config.items():
             with fiona.open(shp_path) as shp:
                 for com in shp:
@@ -345,12 +376,15 @@ def simplifier_geometries(
     # préquantifier à ce stade est malheureusement obligatoire pour pouvoir
     # faire tourner cette étape sans sortir un fichier JSON trop gros pour
     # la limite (dure) de taille de chaîne de caractères de V8.
+    objets = [f"communes={geometries_communes}"]
+    if geometries_cantons is not None:
+        objets.append(f"cantons={geometries_cantons}")
+
     geo2topo = subprocess.Popen(
         [
             "geo2topo",
             "-n",
-            f"communes={geometries_communes}",
-            f"cantons={geometries_cantons}",
+            *objets,
             "-q",
             quantization,
         ],
