@@ -18,7 +18,7 @@ class CommuneTestCase(TestCase):
     def test_communes_correctement_importees(self):
         """Le nombre de communes au sens large, et de communes au sens propre correspond à ce qui est attendu."""
         attendus = {
-            "COM": 34875,
+            "COM": 34875 + 4,  # dont 4 communes de collectivités d'outre-mer
             "COMA": 471,
             "COMD": 2105,
             "ARM": 20 + 9 + 16,
@@ -75,6 +75,32 @@ class CommuneTestCase(TestCase):
                     Commune.objects.search(recherche).values_list("type", "code"),
                 )
 
+    def test_communes_collectivites_outremer(self):
+        """Les communes de Saint-Pierre-et-Miquelon, Saint-Barthélemy et Saint-Martin sont importées sans département"""
+        for code, nom, code_com, nom_com, code_postal in [
+            ("97501", "Miquelon-Langlade", "975", "Saint-Pierre-et-Miquelon", "97500"),
+            ("97502", "Saint-Pierre", "975", "Saint-Pierre-et-Miquelon", "97500"),
+            ("97701", "Saint-Barthélemy", "977", "Saint-Barthélémy", "97133"),
+            ("97801", "Saint-Martin", "978", "Saint-Martin", "97150"),
+        ]:
+            with self.subTest(code=code):
+                commune = Commune.objects.get(type=Commune.TypeCommune.COMMUNE, code=code)
+                self.assertEqual(commune.nom, nom)
+                self.assertIsNone(commune.departement)
+                self.assertEqual(commune.code_departement, code_com)
+                self.assertEqual(commune.nom_departement, nom_com)
+                self.assertIsNotNone(commune.geometry)
+                self.assertIsNotNone(commune.population_municipale)
+                self.assertIn(
+                    code_postal, commune.codes_postaux.values_list("code", flat=True)
+                )
+                self.assertIn(
+                    (Commune.TypeCommune.COMMUNE, code),
+                    Commune.objects.search(f"{nom} {code_postal}").values_list(
+                        "type", "code"
+                    ),
+                )
+
     def test_avec_population(self):
         """Les communes ont leur population"""
 
@@ -114,12 +140,15 @@ class EPCITestCase(TestCase):
         self.assertEqual(EPCI.objects.count(), 1253)
 
     def test_epci_associees_correctement(self):
-        """Seules quatre communes insulaires ne font pas partie d'une intercommunalité"""
+        """Seules quatre communes insulaires et les communes des collectivités d'outre-mer ne font pas partie d'une intercommunalité"""
         self.assertCountEqual(
             Commune.objects.filter(
                 type=Commune.TypeCommune.COMMUNE, epci__isnull=True
             ).values_list("nom", flat=True),
-            ["Île-de-Bréhat", "Île-de-Sein", "Ouessant", "Île-d'Yeu"],
+            [
+                "Île-de-Bréhat", "Île-de-Sein", "Ouessant", "Île-d'Yeu",
+                "Miquelon-Langlade", "Saint-Pierre", "Saint-Barthélemy", "Saint-Martin",
+            ],
         )
 
     def test_seules_communes_ont_epci(self):
@@ -139,10 +168,12 @@ class DepartementTestCase(TestCase):
         self.assertEqual(Departement.objects.count(), 101)
 
     def test_communes_attribuees(self):
-        self.assertFalse(
+        """Seules les communes des collectivités d'outre-mer n'ont pas de département"""
+        self.assertCountEqual(
             Commune.objects.filter(
                 type=Commune.TypeCommune.COMMUNE, departement__isnull=True
-            ).exists()
+            ).values_list("code", flat=True),
+            ["97501", "97502", "97701", "97801"],
         )
 
     def test_seules_les_communes_stricto_sensu_ont_departement(self):
@@ -170,15 +201,13 @@ class RegionTestCase(TestCase):
 class CodePostalTestCase(TestCase):
     def test_codes_postaux_correctement_importes(self):
         self.assertEqual(CodePostal.objects.count(), 6328)
-        # il y a 141 codes postaux qui concernent des collectivités d'outremer qui ne sont
-        # pas encore intégrées. Tous sont en 98XXX sauf 3 qui concernent Saint-Pierre-et-Miquelon,
-        # Saint-Barthélémy et Saint-Martin
-        self.assertEqual(CodePostal.objects.filter(communes__isnull=True).count(), 141)
-        self.assertCountEqual(
+        # il y a 138 codes postaux qui concernent des collectivités d'outremer du
+        # Pacifique, qui ne sont pas encore intégrées
+        self.assertEqual(CodePostal.objects.filter(communes__isnull=True).count(), 138)
+        self.assertFalse(
             CodePostal.objects.filter(communes__isnull=True)
             .exclude(code__startswith="98")
-            .values_list("code", flat=True),
-            ["97133", "97150", "97500"],
+            .exists()
         )
 
     def test_pas_de_commune_sans_code_postal(self):
