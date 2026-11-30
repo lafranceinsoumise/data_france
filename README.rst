@@ -34,6 +34,9 @@ L'application django comporte les modèles suivants :
   * Inclut les communes délégués / communes associées / arrondissements PLM /
     secteurs électoraux PLM
   * Les différents types d'entités sont différenciés par le champ `type`
+  * Inclut les communes de Saint-Pierre-et-Miquelon, Saint-Barthélemy et
+    Saint-Martin, qui n'ont pas de département : `code_departement` renvoie
+    alors le code de la collectivité d'outre-mer (par exemple `978`)
 
 * `EPCI`
 
