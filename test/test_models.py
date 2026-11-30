@@ -4,6 +4,7 @@ from data_france.models import (
     Commune,
     EPCI,
     Departement,
+    EluMunicipal,
     Region,
     CodePostal,
     CollectiviteDepartementale,
@@ -77,29 +78,58 @@ class CommuneTestCase(TestCase):
 
     def test_communes_collectivites_outremer(self):
         """Les communes de Saint-Pierre-et-Miquelon, Saint-Barthélemy et Saint-Martin sont importées sans département"""
-        for code, nom, code_com, nom_com, code_postal in [
-            ("97501", "Miquelon-Langlade", "975", "Saint-Pierre-et-Miquelon", "97500"),
-            ("97502", "Saint-Pierre", "975", "Saint-Pierre-et-Miquelon", "97500"),
-            ("97701", "Saint-Barthélemy", "977", "Saint-Barthélémy", "97133"),
-            ("97801", "Saint-Martin", "978", "Saint-Martin", "97150"),
+        # populations : fichier INSEE Collectivites_d_outre_mer.csv ; emprises du
+        # centroïde : position de chaque île
+        for code, nom, code_com, nom_com, code_postal, population, emprise in [
+            (
+                "97501", "Miquelon-Langlade", "975", "Saint-Pierre-et-Miquelon",
+                "97500", 591, (-56.45, 46.85, -56.20, 47.10),
+            ),
+            (
+                "97502", "Saint-Pierre", "975", "Saint-Pierre-et-Miquelon",
+                "97500", 5406, (-56.25, 46.74, -56.10, 46.83),
+            ),
+            (
+                "97701", "Saint-Barthélemy", "977", "Saint-Barthélemy",
+                "97133", 9961, (-62.95, 17.86, -62.78, 17.97),
+            ),
+            (
+                "97801", "Saint-Martin", "978", "Saint-Martin",
+                "97150", 35334, (-63.16, 18.03, -62.96, 18.13),
+            ),
         ]:
             with self.subTest(code=code):
-                commune = Commune.objects.get(type=Commune.TypeCommune.COMMUNE, code=code)
+                commune = Commune.objects.get(
+                    type=Commune.TypeCommune.COMMUNE, code=code
+                )
                 self.assertEqual(commune.nom, nom)
                 self.assertIsNone(commune.departement)
                 self.assertEqual(commune.code_departement, code_com)
                 self.assertEqual(commune.nom_departement, nom_com)
-                self.assertIsNotNone(commune.geometry)
-                self.assertIsNotNone(commune.population_municipale)
+                self.assertEqual(commune.population_municipale, population)
+
+                centroide = commune.geometry.centroid
+                xmin, ymin, xmax, ymax = emprise
+                self.assertTrue(xmin < centroide.x < xmax, centroide)
+                self.assertTrue(ymin < centroide.y < ymax, centroide)
+
                 self.assertIn(
                     code_postal, commune.codes_postaux.values_list("code", flat=True)
                 )
-                self.assertIn(
-                    (Commune.TypeCommune.COMMUNE, code),
-                    Commune.objects.search(f"{nom} {code_postal}").values_list(
-                        "type", "code"
-                    ),
-                )
+                for recherche in [f"{nom} {code_postal}", nom_com]:
+                    self.assertIn(
+                        (Commune.TypeCommune.COMMUNE, code),
+                        Commune.objects.search(recherche).values_list("type", "code"),
+                        recherche,
+                    )
+
+    def test_elus_municipaux_saint_pierre_et_miquelon(self):
+        """Les conseils municipaux de Saint-Pierre-et-Miquelon sont importés et indexés"""
+        for code in ["97501", "97502"]:
+            with self.subTest(code=code):
+                elus = EluMunicipal.objects.filter(commune__code=code)
+                self.assertTrue(elus.exists())
+                self.assertFalse(elus.filter(search__isnull=True).exists())
 
     def test_avec_population(self):
         """Les communes ont leur population"""
