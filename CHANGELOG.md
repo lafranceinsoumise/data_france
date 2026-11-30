@@ -6,6 +6,7 @@ data_france
 
 - corrige l'index de recherche des communes, dont la moitié n'était plus trouvable
 - ajout des sénateurs (modèle `Senateur`), à partir de l'open data du Sénat
+- ajout des communes de Saint-Pierre-et-Miquelon, Saint-Barthélemy et Saint-Martin, sans département, avec leurs géométries (livraisons ADMIN-EXPRESS-COG de l'IGN propres à chaque collectivité), populations et codes postaux
 
 Version 1.0.1
 -------------
